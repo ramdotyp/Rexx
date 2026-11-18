@@ -1,0 +1,72 @@
+
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. COPYVB.
+
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT INPUT-FILE ASSIGN TO INFILE
+               ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS WS-IN-STATUS.
+
+           SELECT OUTPUT-FILE ASSIGN TO OUTFILE
+               ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS WS-OUT-STATUS.
+
+       DATA DIVISION.
+       FILE SECTION.
+
+       FD  INPUT-FILE
+           RECORD IS VARYING IN SIZE
+           FROM 1 TO 32756 CHARACTERS
+           DEPENDING ON WS-IN-LEN.
+       01  INPUT-RECORD PIC X(32756).
+
+       FD  OUTPUT-FILE
+           RECORD IS VARYING IN SIZE
+           FROM 1 TO 32756 CHARACTERS
+           DEPENDING ON WS-OUT-LEN.
+       01  OUTPUT-RECORD PIC X(32756).
+
+       WORKING-STORAGE SECTION.
+       01  WS-IN-STATUS      PIC XX.
+       01  WS-OUT-STATUS     PIC XX.
+       01  WS-IN-LEN        PIC 9(5) COMP-5.
+       01  WS-OUT-LEN       PIC 9(5) COMP-5.
+       01  WS-EOF           PIC X VALUE 'N'.
+
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           OPEN INPUT INPUT-FILE
+           OPEN OUTPUT OUTPUT-FILE
+
+           PERFORM UNTIL WS-EOF = 'Y'
+               READ INPUT-FILE
+                   AT END
+                       MOVE 'Y' TO WS-EOF
+                   NOT AT END
+                       MOVE WS-IN-LEN TO WS-OUT-LEN
+                       MOVE INPUT-RECORD
+                         TO OUTPUT-RECORD
+                       WRITE OUTPUT-RECORD
+               END-READ
+           END-PERFORM
+
+           CLOSE INPUT-FILE OUTPUT-FILE
+           GOBACK.
+
+
+
+//COPYVB   JOB (ACCT),'COPY VB',CLASS=A,
+//             MSGCLASS=X,NOTIFY=&SYSUID
+//STEP01   EXEC PGM=COPYVB
+//STEPLIB  DD DSN=YOUR.LOADLIB,DISP=SHR
+//INFILE   DD DSN=YOUR.INPUT.VB.FILE,DISP=SHR
+//OUTFILE  DD DSN=YOUR.OUTPUT.VB.FILE,
+//            DISP=(NEW,CATLG,DELETE),
+//            SPACE=(CYL,(10,5),RLSE),
+//            DCB=(RECFM=VB,LRECL=32760,BLKSIZE=0)
+//SYSOUT   DD SYSOUT=*
+
+
+
