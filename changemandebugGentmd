@@ -205,3 +205,17 @@ copybook names and source line numbers
 where available.
 
 Do not present assumptions as confirmed facts.
+
+
+
+
+Investigate the failed mainframe job.
+
+Job ID: [JOB ID]
+ChangeMan package: [PACKAGE ID]
+Staging source library: [SOURCE LIBRARY]
+Staging copybook library: [COPYBOOK LIBRARY]
+Staging load library: [LOAD LIBRARY]
+Compile listing library: [LISTING LIBRARY]
+
+Use Zowe to retrieve job output and ChangeMan staged source first. Identify the failing program and analyze source errors. Use the local Bitbucket repository for recursive dependency searches and comparison. Identify missing recompiles, link-edits, DB2 binds and incorrect runtime load modules. Provide supporting evidence and distinguish confirmed findings from suspected findings. Read-only investigation. Do not modify or submit anything.
