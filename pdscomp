@@ -1,0 +1,168 @@
+/* REXX */
+ARG PDS1 PDS2 OUTDS
+
+IF PDS1 = '' | PDS2 = '' | OUTDS = '' THEN DO
+   SAY 'USAGE: PDSCOMP PDS1 PDS2 OUTDS'
+   EXIT 12
+END
+
+ADDRESS TSO
+
+MEM1. = 0
+MEM2. = 0
+SEEN. = 0
+NAMES.0 = 0
+
+/* Read PDS1 members */
+
+CALL OUTTRAP 'LIST1.'
+"LISTDS '"PDS1"' MEMBERS"
+RETCODE = RC
+CALL OUTTRAP 'OFF'
+
+IF RETCODE <> 0 THEN EXIT 12
+
+FLAG = 0
+
+DO I = 1 TO LIST1.0
+   LINE = STRIP(LIST1.I)
+
+   IF LINE = '--MEMBERS--' THEN DO
+      FLAG = 1
+      ITERATE
+   END
+
+   IF FLAG = 1 & LINE <> '' THEN DO
+      M = WORD(LINE,1)
+      MEM1.M = 1
+
+      IF SEEN.M = 0 THEN DO
+         N = NAMES.0 + 1
+         NAMES.N = M
+         NAMES.0 = N
+         SEEN.M = 1
+      END
+   END
+END
+
+/* Read PDS2 members */
+
+CALL OUTTRAP 'LIST2.'
+"LISTDS '"PDS2"' MEMBERS"
+RETCODE = RC
+CALL OUTTRAP 'OFF'
+
+IF RETCODE <> 0 THEN EXIT 12
+
+FLAG = 0
+
+DO I = 1 TO LIST2.0
+   LINE = STRIP(LIST2.I)
+
+   IF LINE = '--MEMBERS--' THEN DO
+      FLAG = 1
+      ITERATE
+   END
+
+   IF FLAG = 1 & LINE <> '' THEN DO
+      M = WORD(LINE,1)
+      MEM2.M = 1
+
+      IF SEEN.M = 0 THEN DO
+         N = NAMES.0 + 1
+         NAMES.N = M
+         NAMES.0 = N
+         SEEN.M = 1
+      END
+   END
+END
+
+/* Generate comparison report */
+
+OUT.1 = 'MEMBER    PDS1    PDS2    BOTH'
+OUT.2 = '--------  ----    ----    ----'
+
+N = 2
+CNT1 = 0
+CNT2 = 0
+CNTB = 0
+
+DO I = 1 TO NAMES.0
+   M = NAMES.I
+
+   A = 'NO'
+   B = 'NO'
+   C = 'NO'
+
+   IF MEM1.M = 1 THEN A = 'YES'
+   IF MEM2.M = 1 THEN B = 'YES'
+
+   IF A = 'YES' & B = 'YES' THEN DO
+      C = 'YES'
+      CNTB = CNTB + 1
+   END
+   ELSE IF A = 'YES' THEN CNT1 = CNT1 + 1
+   ELSE CNT2 = CNT2 + 1
+
+   N = N + 1
+
+   OUT.N = LEFT(M,10) ||,
+           LEFT(A,8) ||,
+           LEFT(B,8) || C
+END
+
+N = N + 1
+OUT.N = ' '
+
+N = N + 1
+OUT.N = 'PDS1 ONLY : ' CNT1
+
+N = N + 1
+OUT.N = 'PDS2 ONLY : ' CNT2
+
+N = N + 1
+OUT.N = 'BOTH      : ' CNTB
+
+N = N + 1
+OUT.N = 'TOTAL     : ' NAMES.0
+
+OUT.0 = N
+
+/* Write output dataset */
+
+"ALLOC FI(OUTFILE) DA('"OUTDS"') OLD"
+
+IF RC <> 0 THEN EXIT 12
+
+"EXECIO" OUT.0 "DISKW OUTFILE",
+   "(STEM OUT. FINIS"
+
+RETCODE = RC
+
+"FREE FI(OUTFILE)"
+
+IF RETCODE <> 0 THEN EXIT 12
+
+SAY 'COMPARISON COMPLETED'
+SAY 'OUTPUT DATASET:' OUTDS
+
+EXIT 0
+
+//PDSCOMP  JOB (ACCT),'PDS COMPARE',
+//             CLASS=A,MSGCLASS=X
+//STEP01   EXEC PGM=IKJEFT01
+//SYSEXEC  DD DSN=USERID.REXX.EXEC,DISP=SHR
+//SYSTSPRT DD SYSOUT=*
+//REPORT   DD DSN=USERID.PDS.COMPARE,
+//            DISP=(NEW,CATLG,DELETE),
+//            UNIT=SYSDA,
+//            SPACE=(TRK,(5,5)),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)
+//SYSTSIN  DD *
+  %PDSCOMP USERID.PDS1 USERID.PDS2 +
+           USERID.PDS.COMPARE
+/*
+
+
+
+
