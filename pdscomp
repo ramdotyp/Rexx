@@ -1,168 +1,141 @@
-/* REXX */
-ARG PDS1 PDS2 OUTDS
 
-IF PDS1 = '' | PDS2 = '' | OUTDS = '' THEN DO
-   SAY 'USAGE: PDSCOMP PDS1 PDS2 OUTDS'
-   EXIT 12
-END
+/* REXX */
+/*--------------------------------------------------*/
+/* PDSLIST - Extract filtered PDS/PDSE member names  */
+/*                                                  */
+/* ARG1   - Input dataset name                      */
+/* ARG2   - Member filter (*, PNTG*, PNTG001)        */
+/* MEMOUT - Output dataset (FB,LRECL=8)              */
+/*--------------------------------------------------*/
 
 ADDRESS TSO
 
-MEM1. = 0
-MEM2. = 0
-SEEN. = 0
-NAMES.0 = 0
+PARSE UPPER ARG DSN FILTER
 
-/* Read PDS1 members */
+DSN = STRIP(DSN,"B","'")
 
-CALL OUTTRAP 'LIST1.'
-"LISTDS '"PDS1"' MEMBERS"
-RETCODE = RC
+IF DSN = '' THEN DO
+   SAY 'INPUT DATASET NAME REQUIRED'
+   EXIT 12
+END
+
+IF FILTER = '' THEN FILTER = '*'
+
+CNT = 0
+FOUND = 0
+OUT. = ''
+
+/* Retrieve PDS member directory */
+
+CALL OUTTRAP 'LIST.'
+
+"LISTDS '"DSN"' MEMBERS"
+
+SAVERC = RC
+
 CALL OUTTRAP 'OFF'
 
-IF RETCODE <> 0 THEN EXIT 12
+IF SAVERC <> 0 THEN DO
+   SAY 'LISTDS FAILED FOR' DSN
+   SAY 'RETURN CODE:' SAVERC
 
-FLAG = 0
+   DO I = 1 TO LIST.0
+      SAY LIST.I
+   END
 
-DO I = 1 TO LIST1.0
-   LINE = STRIP(LIST1.I)
+   EXIT 12
+END
+
+/* Extract member names */
+
+DO I = 1 TO LIST.0
+
+   LINE = STRIP(LIST.I)
 
    IF LINE = '--MEMBERS--' THEN DO
-      FLAG = 1
+      FOUND = 1
       ITERATE
    END
 
-   IF FLAG = 1 & LINE <> '' THEN DO
-      M = WORD(LINE,1)
-      MEM1.M = 1
+   IF FOUND = 0 THEN ITERATE
+   IF LINE = '' THEN ITERATE
 
-      IF SEEN.M = 0 THEN DO
-         N = NAMES.0 + 1
-         NAMES.N = M
-         NAMES.0 = N
-         SEEN.M = 1
+   MEM = WORD(LINE,1)
+
+   /* Apply member filter */
+
+   SELECT
+
+      WHEN FILTER = '*' THEN NOP
+
+      WHEN RIGHT(FILTER,1) = '*' THEN DO
+         PREFIX = LEFT(FILTER,LENGTH(FILTER)-1)
+
+         IF LEFT(MEM,LENGTH(PREFIX)) <> PREFIX
+            THEN ITERATE
       END
-   END
-END
 
-/* Read PDS2 members */
-
-CALL OUTTRAP 'LIST2.'
-"LISTDS '"PDS2"' MEMBERS"
-RETCODE = RC
-CALL OUTTRAP 'OFF'
-
-IF RETCODE <> 0 THEN EXIT 12
-
-FLAG = 0
-
-DO I = 1 TO LIST2.0
-   LINE = STRIP(LIST2.I)
-
-   IF LINE = '--MEMBERS--' THEN DO
-      FLAG = 1
-      ITERATE
-   END
-
-   IF FLAG = 1 & LINE <> '' THEN DO
-      M = WORD(LINE,1)
-      MEM2.M = 1
-
-      IF SEEN.M = 0 THEN DO
-         N = NAMES.0 + 1
-         NAMES.N = M
-         NAMES.0 = N
-         SEEN.M = 1
+      OTHERWISE DO
+         IF MEM <> FILTER THEN ITERATE
       END
+
    END
+
+   CNT = CNT + 1
+   OUT.CNT = LEFT(MEM,8)
+
 END
 
-/* Generate comparison report */
-
-OUT.1 = 'MEMBER    PDS1    PDS2    BOTH'
-OUT.2 = '--------  ----    ----    ----'
-
-N = 2
-CNT1 = 0
-CNT2 = 0
-CNTB = 0
-
-DO I = 1 TO NAMES.0
-   M = NAMES.I
-
-   A = 'NO'
-   B = 'NO'
-   C = 'NO'
-
-   IF MEM1.M = 1 THEN A = 'YES'
-   IF MEM2.M = 1 THEN B = 'YES'
-
-   IF A = 'YES' & B = 'YES' THEN DO
-      C = 'YES'
-      CNTB = CNTB + 1
-   END
-   ELSE IF A = 'YES' THEN CNT1 = CNT1 + 1
-   ELSE CNT2 = CNT2 + 1
-
-   N = N + 1
-
-   OUT.N = LEFT(M,10) ||,
-           LEFT(A,8) ||,
-           LEFT(B,8) || C
+IF FOUND = 0 THEN DO
+   SAY 'MEMBER DIRECTORY NOT FOUND FOR' DSN
+   EXIT 12
 END
 
-N = N + 1
-OUT.N = ' '
+/* Write member names to output dataset */
 
-N = N + 1
-OUT.N = 'PDS1 ONLY : ' CNT1
+"EXECIO" CNT "DISKW MEMOUT (STEM OUT. OPEN FINIS"
 
-N = N + 1
-OUT.N = 'PDS2 ONLY : ' CNT2
+IF RC <> 0 THEN DO
+   SAY 'ERROR WRITING MEMOUT. RC=' RC
+   EXIT 12
+END
 
-N = N + 1
-OUT.N = 'BOTH      : ' CNTB
-
-N = N + 1
-OUT.N = 'TOTAL     : ' NAMES.0
-
-OUT.0 = N
-
-/* Write output dataset */
-
-"ALLOC FI(OUTFILE) DA('"OUTDS"') OLD"
-
-IF RC <> 0 THEN EXIT 12
-
-"EXECIO" OUT.0 "DISKW OUTFILE",
-   "(STEM OUT. FINIS"
-
-RETCODE = RC
-
-"FREE FI(OUTFILE)"
-
-IF RETCODE <> 0 THEN EXIT 12
-
-SAY 'COMPARISON COMPLETED'
-SAY 'OUTPUT DATASET:' OUTDS
+SAY 'INPUT DATASET :' DSN
+SAY 'MEMBER FILTER :' FILTER
+SAY 'MEMBERS FOUND :' CNT
 
 EXIT 0
 
-//PDSCOMP  JOB (ACCT),'PDS COMPARE',
-//             CLASS=A,MSGCLASS=X
-//STEP01   EXEC PGM=IKJEFT01
-//SYSEXEC  DD DSN=USERID.REXX.EXEC,DISP=SHR
+
+//PDSCOMP JOB (ACCT),'PDS COMPARE',
+//            CLASS=A,MSGCLASS=X,NOTIFY=&SYSUID
+//*
+//* EXTRACT MEMBERS FROM PDS1
+//*
+//STEP01   EXEC PGM=IKJEFT01,DYNAMNBR=20
+//SYSEXEC  DD DSN=YOURID.REXX.EXEC,DISP=SHR
 //SYSTSPRT DD SYSOUT=*
-//REPORT   DD DSN=USERID.PDS.COMPARE,
-//            DISP=(NEW,CATLG,DELETE),
+//SYSPRINT DD SYSOUT=*
+//MEMOUT   DD DSN=&&LIST1,
+//            DISP=(NEW,PASS,DELETE),
 //            UNIT=SYSDA,
-//            SPACE=(TRK,(5,5)),
-//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)
+//            SPACE=(TRK,(5,5),RLSE),
+//            DCB=(RECFM=FB,LRECL=8,BLKSIZE=0)
 //SYSTSIN  DD *
-  %PDSCOMP USERID.PDS1 USERID.PDS2 +
-           USERID.PDS.COMPARE
+  %PDSLIST YOURID.TEST.COBOL PNTG*
 /*
-
-
-
-
+//*
+//* EXTRACT MEMBERS FROM PDS2
+//*
+//STEP02   EXEC PGM=IKJEFT01,DYNAMNBR=20
+//SYSEXEC  DD DSN=YOURID.REXX.EXEC,DISP=SHR
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//MEMOUT   DD DSN=&&LIST2,
+//            DISP=(NEW,PASS,DELETE),
+//            UNIT=SYSDA,
+//            SPACE=(TRK,(5,5),RLSE),
+//            DCB=(RECFM=FB,LRECL=8,BLKSIZE=0)
+//SYSTSIN  DD *
+  %PDSLIST YOURID.PROD.COBOL PNTG*
+/*
